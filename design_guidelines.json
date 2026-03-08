@@ -1,0 +1,172 @@
+{
+  "project_name": "Nyra Sales Command Center",
+  "design_philosophy": {
+    "identity": "Clinical Precision meets Silicon Valley",
+    "core_principles": [
+      "Mobile-First Execution: Sales reps live on their phones. Design for thumb zones.",
+      "Data Density with Breathing Room: High information density for admins, focused cards for reps.",
+      "Action-Oriented Colors: Color is for status and action only. No decoration.",
+      "The 'Notion-Tier' Cleanliness: Flat surfaces, subtle borders, maximum readability."
+    ],
+    "mood": "Professional, Efficient, Trustworthy, Energetic"
+  },
+  "typography": {
+    "font_family": {
+      "headings": "Plus Jakarta Sans, sans-serif",
+      "body": "Inter, sans-serif",
+      "mono": "JetBrains Mono, monospace"
+    },
+    "scale": {
+      "h1": "text-4xl md:text-5xl font-bold tracking-tight",
+      "h2": "text-3xl md:text-4xl font-semibold tracking-tight",
+      "h3": "text-2xl font-semibold tracking-normal",
+      "body_lg": "text-lg leading-relaxed",
+      "body_base": "text-base leading-normal",
+      "body_sm": "text-sm leading-normal text-muted-foreground",
+      "caption": "text-xs font-medium uppercase tracking-wider text-muted-foreground"
+    },
+    "rules": [
+      "Never use Inter for Headings (H1-H3). Use Plus Jakarta Sans.",
+      "Use 'tracking-tight' for all headings larger than 24px.",
+      "Numbers in dashboards must be 'font-mono' or 'tabular-nums' for alignment."
+    ]
+  },
+  "colors": {
+    "palette": {
+      "primary": {
+        "DEFAULT": "#0066FF",
+        "foreground": "#FFFFFF",
+        "hover": "#0052CC",
+        "light": "#E5F0FF"
+      },
+      "secondary": {
+        "DEFAULT": "#F1F5F9",
+        "foreground": "#0F172A"
+      },
+      "success": {
+        "DEFAULT": "#10B981",
+        "foreground": "#FFFFFF",
+        "subtle": "#ECFDF5"
+      },
+      "warning": {
+        "DEFAULT": "#F59E0B",
+        "foreground": "#FFFFFF",
+        "subtle": "#FFFBEB"
+      },
+      "destructive": {
+        "DEFAULT": "#EF4444",
+        "foreground": "#FFFFFF",
+        "subtle": "#FEF2F2"
+      },
+      "background": {
+        "app": "#F8FAFC",
+        "card": "#FFFFFF",
+        "sidebar": "#FFFFFF"
+      },
+      "border": {
+        "default": "#E2E8F0",
+        "active": "#0066FF"
+      }
+    },
+    "gradients": {
+      "brand": "linear-gradient(135deg, #0066FF 0%, #2563EB 100%)",
+      "glass": "linear-gradient(180deg, rgba(255,255,255,0.8) 0%, rgba(255,255,255,0.4) 100%)"
+    }
+  },
+  "layout_grid": {
+    "spacing_scale": {
+      "section_gap": "gap-8 md:gap-12",
+      "component_gap": "gap-4 md:gap-6",
+      "internal_padding": "p-4 md:p-6"
+    },
+    "bento_grids": {
+      "dashboard_desktop": "grid grid-cols-1 md:grid-cols-4 lg:grid-cols-12 gap-6",
+      "dashboard_mobile": "flex flex-col gap-4"
+    },
+    "container_max_width": "max-w-7xl mx-auto px-4 sm:px-6 lg:px-8"
+  },
+  "components": {
+    "cards": {
+      "style": "bg-white rounded-xl border border-slate-200 shadow-sm hover:shadow-md transition-all duration-200",
+      "mobile_rule": "On mobile, cards must span full width. No horizontal scrolling for main content."
+    },
+    "buttons": {
+      "primary": "rounded-full bg-primary text-white font-medium px-6 py-2.5 shadow-sm hover:bg-primary/90 active:scale-95 transition-transform",
+      "secondary": "rounded-full bg-white border border-slate-200 text-slate-700 font-medium px-6 py-2.5 hover:bg-slate-50",
+      "ghost": "rounded-lg hover:bg-slate-100 text-slate-600 px-4 py-2"
+    },
+    "inputs": {
+      "style": "rounded-lg border-slate-200 bg-slate-50 focus:bg-white focus:ring-2 focus:ring-primary/20 focus:border-primary transition-all"
+    },
+    "navigation": {
+      "desktop": "Sidebar: Fixed left, w-64, border-r border-slate-200. Collapsible.",
+      "mobile": "Bottom Bar: Fixed bottom, h-16, bg-white/90 backdrop-blur-lg border-t border-slate-200 z-50. 5 icons max."
+    },
+    "status_badges": {
+      "style": "inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium",
+      "variants": {
+        "success": "bg-emerald-50 text-emerald-700 border border-emerald-100",
+        "warning": "bg-amber-50 text-amber-700 border border-amber-100",
+        "error": "bg-red-50 text-red-700 border border-red-100",
+        "neutral": "bg-slate-100 text-slate-700 border border-slate-200"
+      }
+    }
+  },
+  "visual_enhancers": {
+    "glassmorphism": {
+      "usage": "Use only for sticky headers and mobile bottom nav.",
+      "class": "bg-white/80 backdrop-blur-md border-b border-white/20"
+    },
+    "shadows": {
+      "soft": "0 2px 4px rgba(0,0,0,0.02), 0 4px 12px rgba(0,0,0,0.04)",
+      "float": "0 10px 30px -10px rgba(0,0,0,0.08)"
+    },
+    "icons": {
+      "library": "Lucide React",
+      "style": "Stroke width 1.5px or 2px. Rounded caps."
+    }
+  },
+  "assets": {
+    "images": {
+      "hero_clinic": "https://images.unsplash.com/photo-1762625570087-6d98fca29531?crop=entropy&cs=srgb&fm=jpg&ixid=M3w4NjAzMzV8MHwxfHNlYXJjaHwxfHxtb2Rlcm4lMjBtZWRpY2FsJTIwY2xpbmljJTIwaW50ZXJpb3J8ZW58MHx8fHwxNzcyOTU0ODQ0fDA&ixlib=rb-4.1.0&q=85",
+      "doctor_consult": "https://images.unsplash.com/photo-1758691461935-202e2ef6b69f?crop=entropy&cs=srgb&fm=jpg&ixid=M3w3NTY2NzB8MHwxfHNlYXJjaHwxfHxkb2N0b3IlMjBjb25zdWx0aW5nJTIwcGF0aWVudHxlbnwwfHx8fDE3NzI5NTQ4NDR8MA&ixlib=rb-4.1.0&q=85",
+      "team_meeting": "https://images.unsplash.com/photo-1758691736548-073bc97cdff4?crop=entropy&cs=srgb&fm=jpg&ixid=M3w3NTY2NzZ8MHwxfHNlYXJjaHwyfHxwcm9mZXNzaW9uYWwlMjBzYWxlcyUyMHRlYW0lMjBtZWV0aW5nfGVufDB8fHx8MTc3Mjk1NDg0NXww&ixlib=rb-4.1.0&q=85",
+      "logo_url": "https://customer-assets.emergentagent.com/job_clinic-pipeline/artifacts/becmf9ab_V-04.png"
+    }
+  },
+  "specific_views": {
+    "admin_command_center": {
+      "layout": "Bento Grid (Mode B - High Density)",
+      "key_elements": [
+        "Top Row: 4 Metric Cards (Total Leads, Pipeline Value, Active Sprints, MRR)",
+        "Middle Left: Sales Funnel Chart (Recharts Area Chart)",
+        "Middle Right: Leaderboard List (Top 5 Reps)",
+        "Bottom: Recent Activity Feed"
+      ]
+    },
+    "mobile_war_room": {
+      "layout": "Single Column Vertical Feed",
+      "key_elements": [
+        "Header: 'Good Morning, [Name]' + Date",
+        "Hero Card: Today's Primary Goal (e.g., 'Visit 3 Clinics')",
+        "Quick Actions: 'Log Visit', 'Add Lead', 'Start Sprint' (Floating Action Button or Top Grid)",
+        "Feed: Upcoming Tasks sorted by time"
+      ]
+    },
+    "kanban_board": {
+      "style": "Horizontal scroll container. Columns: bg-slate-50/50 rounded-xl p-3. Cards: White, shadow-sm, draggable.",
+      "interactions": "Long press to drag on mobile. Click to edit."
+    },
+    "clinic_profile": {
+      "layout": "Split View (Left: Info/Map, Right: Timeline/Activity)",
+      "features": ["Google Maps Embed", "Timeline of visits (Vertical Line)", "Contact Cards"]
+    }
+  },
+  "universal_guidelines": [
+    "Always use 'lucide-react' for icons.",
+    "Use 'sonner' for all toast notifications.",
+    "Data-testid attributes are MANDATORY for all interactive elements.",
+    "Do not use gradients for backgrounds, only for subtle accents or buttons.",
+    "Ensure 44px minimum touch target size for all mobile interactions."
+  ]
+}
