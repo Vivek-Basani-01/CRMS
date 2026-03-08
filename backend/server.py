@@ -773,7 +773,7 @@ async def get_rep_performance(user: dict = Depends(require_role(["admin"]))):
     return sorted(performance, key=lambda x: x["points"], reverse=True)
 
 @api_router.get("/dashboard/war-room")
-async def get_war_room(user: dict = Depends(get_current_user)):
+async def get_war_room(user: dict = Depends(require_role(["admin"]))):
     """Daily War Room Dashboard - Shows all reps' daily performance"""
     today = datetime.now(timezone.utc).strftime("%Y-%m-%d")
     
