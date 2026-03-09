@@ -674,13 +674,22 @@ async def get_dashboard_stats(user: dict = Depends(get_current_user)):
         sprint_query["rep_id"] = user["id"]
     active_sprints = await db.sprints.count_documents(sprint_query)
     
-    # Subscriptions and MRR
+    # Subscriptions and MRR - Use aggregation for efficiency
     sub_query = {}
     if user["role"] != "admin":
         sub_query["rep_id"] = user["id"]
-    subscriptions = await db.subscriptions.find(sub_query, {"_id": 0}).to_list(1000)
-    total_subscriptions = len(subscriptions)
-    mrr = sum(s.get("monthly_value", 0) for s in subscriptions)
+    
+    mrr_pipeline = [
+        {"$match": sub_query},
+        {"$group": {
+            "_id": None,
+            "total_subscriptions": {"$sum": 1},
+            "mrr": {"$sum": "$monthly_value"}
+        }}
+    ]
+    mrr_result = await db.subscriptions.aggregate(mrr_pipeline).to_list(1)
+    total_subscriptions = mrr_result[0]["total_subscriptions"] if mrr_result else 0
+    mrr = mrr_result[0]["mrr"] if mrr_result else 0
     
     # Sprint conversion rate
     completed_sprints = await db.sprints.count_documents({**sprint_query, "status": "completed"}) if user["role"] != "admin" else await db.sprints.count_documents({"status": "completed"})
@@ -730,43 +739,62 @@ async def get_sales_funnel(user: dict = Depends(get_current_user)):
 async def get_rep_performance(user: dict = Depends(require_role(["admin"]))):
     # Get all sales reps
     reps = await db.users.find({"role": "sales_rep"}, {"_id": 0, "password": 0}).to_list(100)
+    rep_ids = [rep["id"] for rep in reps]
+    rep_map = {rep["id"]: rep for rep in reps}
     
+    today = datetime.now(timezone.utc).strftime("%Y-%m-%d")
+    month_start = datetime.now(timezone.utc).replace(day=1).strftime("%Y-%m-%d")
+    
+    # Batch query: Get all today's activities grouped by rep_id and activity_type
+    today_activities_pipeline = [
+        {"$match": {"rep_id": {"$in": rep_ids}, "created_at": {"$regex": f"^{today}"}}},
+        {"$group": {
+            "_id": {"rep_id": "$rep_id", "activity_type": "$activity_type"},
+            "count": {"$sum": 1}
+        }}
+    ]
+    today_activities = await db.activities.aggregate(today_activities_pipeline).to_list(None)
+    
+    # Build activity counts map
+    activity_counts = {}
+    for item in today_activities:
+        rep_id = item["_id"]["rep_id"]
+        activity_type = item["_id"]["activity_type"]
+        if rep_id not in activity_counts:
+            activity_counts[rep_id] = {}
+        activity_counts[rep_id][activity_type] = item["count"]
+    
+    # Batch query: Get monthly subscriptions grouped by rep_id
+    monthly_subs_pipeline = [
+        {"$match": {"rep_id": {"$in": rep_ids}, "created_at": {"$gte": month_start}}},
+        {"$group": {
+            "_id": "$rep_id",
+            "count": {"$sum": 1},
+            "revenue": {"$sum": "$monthly_value"}
+        }}
+    ]
+    monthly_subs = await db.subscriptions.aggregate(monthly_subs_pipeline).to_list(None)
+    subs_map = {item["_id"]: {"count": item["count"], "revenue": item["revenue"]} for item in monthly_subs}
+    
+    # Build performance data
     performance = []
-    for rep in reps:
-        rep_id = rep["id"]
-        
-        # Count activities
-        today = datetime.now(timezone.utc).strftime("%Y-%m-%d")
-        month_start = datetime.now(timezone.utc).replace(day=1).strftime("%Y-%m-%d")
-        
-        today_activities = await db.activities.find(
-            {"rep_id": rep_id, "created_at": {"$regex": f"^{today}"}}
-        , {"_id": 0}).to_list(1000)
-        
-        month_activities = await db.activities.find(
-            {"rep_id": rep_id, "created_at": {"$gte": month_start}}
-        , {"_id": 0}).to_list(1000)
-        
-        # Count by type
-        daily_visits = len([a for a in today_activities if a["activity_type"] == "clinic_visit"])
-        daily_meetings = len([a for a in today_activities if a["activity_type"] == "doctor_meeting"])
-        daily_pitches = len([a for a in today_activities if a["activity_type"] == "pitch_delivered"])
-        
-        monthly_subs = await db.subscriptions.count_documents({"rep_id": rep_id, "created_at": {"$gte": month_start}})
-        monthly_revenue = sum([s.get("monthly_value", 0) for s in await db.subscriptions.find({"rep_id": rep_id, "created_at": {"$gte": month_start}}, {"_id": 0}).to_list(100)])
+    for rep_id in rep_ids:
+        rep = rep_map[rep_id]
+        rep_activities = activity_counts.get(rep_id, {})
+        rep_subs = subs_map.get(rep_id, {"count": 0, "revenue": 0})
         
         performance.append({
             "id": rep_id,
             "name": rep["name"],
             "points": rep.get("points", 0),
             "daily": {
-                "visits": daily_visits,
-                "meetings": daily_meetings,
-                "pitches": daily_pitches
+                "visits": rep_activities.get("clinic_visit", 0),
+                "meetings": rep_activities.get("doctor_meeting", 0),
+                "pitches": rep_activities.get("pitch_delivered", 0)
             },
             "monthly": {
-                "subscriptions": monthly_subs,
-                "revenue": monthly_revenue
+                "subscriptions": rep_subs["count"],
+                "revenue": rep_subs["revenue"]
             }
         })
     
@@ -779,35 +807,58 @@ async def get_war_room(user: dict = Depends(require_role(["admin"]))):
     
     # Get all sales reps
     reps = await db.users.find({"role": "sales_rep"}, {"_id": 0, "password": 0}).to_list(100)
+    rep_ids = [rep["id"] for rep in reps]
+    rep_map = {rep["id"]: rep for rep in reps}
     
+    # Batch query: Get all today's activities grouped by rep_id and activity_type
+    activities_pipeline = [
+        {"$match": {"rep_id": {"$in": rep_ids}, "created_at": {"$regex": f"^{today}"}}},
+        {"$group": {
+            "_id": {"rep_id": "$rep_id", "activity_type": "$activity_type"},
+            "count": {"$sum": 1}
+        }}
+    ]
+    activities = await db.activities.aggregate(activities_pipeline).to_list(None)
+    
+    # Build activity counts map
+    activity_counts = {}
+    for item in activities:
+        rep_id = item["_id"]["rep_id"]
+        activity_type = item["_id"]["activity_type"]
+        if rep_id not in activity_counts:
+            activity_counts[rep_id] = {}
+        activity_counts[rep_id][activity_type] = item["count"]
+    
+    # Batch query: Get today's sprints grouped by rep_id
+    sprints_pipeline = [
+        {"$match": {"rep_id": {"$in": rep_ids}, "created_at": {"$regex": f"^{today}"}}},
+        {"$group": {"_id": "$rep_id", "count": {"$sum": 1}}}
+    ]
+    sprints = await db.sprints.aggregate(sprints_pipeline).to_list(None)
+    sprints_map = {item["_id"]: item["count"] for item in sprints}
+    
+    # Batch query: Get today's subscriptions grouped by rep_id
+    subs_pipeline = [
+        {"$match": {"rep_id": {"$in": rep_ids}, "created_at": {"$regex": f"^{today}"}}},
+        {"$group": {"_id": "$rep_id", "count": {"$sum": 1}}}
+    ]
+    subs = await db.subscriptions.aggregate(subs_pipeline).to_list(None)
+    subs_map = {item["_id"]: item["count"] for item in subs}
+    
+    # Build war room data
     war_room_data = []
-    for rep in reps:
-        rep_id = rep["id"]
-        
-        # Get today's activities
-        activities = await db.activities.find(
-            {"rep_id": rep_id, "created_at": {"$regex": f"^{today}"}}
-        , {"_id": 0}).to_list(1000)
-        
-        # Count by type
-        visits = len([a for a in activities if a["activity_type"] == "clinic_visit"])
-        meetings = len([a for a in activities if a["activity_type"] == "doctor_meeting"])
-        pitches = len([a for a in activities if a["activity_type"] == "pitch_delivered"])
-        
-        # Today's sprints
-        sprints = await db.sprints.count_documents({"rep_id": rep_id, "created_at": {"$regex": f"^{today}"}})
-        
-        # Today's subscriptions
-        subs = await db.subscriptions.count_documents({"rep_id": rep_id, "created_at": {"$regex": f"^{today}"}})
+    for rep_id in rep_ids:
+        rep = rep_map[rep_id]
+        rep_activities = activity_counts.get(rep_id, {})
         
         war_room_data.append({
             "rep_id": rep_id,
             "rep_name": rep["name"],
-            "visits": visits,
-            "meetings": meetings,
-            "pitches": pitches,
-            "sprints": sprints,
-            "subscriptions": subs,
+            "visits": rep_activities.get("clinic_visit", 0),
+            "meetings": rep_activities.get("doctor_meeting", 0),
+            "pitches": rep_activities.get("pitch_delivered", 0),
+            "sprints": sprints_map.get(rep_id, 0),
+            "subscriptions": subs_map.get(rep_id, 0),
             "points": rep.get("points", 0)
         })
     
@@ -824,60 +875,86 @@ async def get_alerts(user: dict = Depends(get_current_user)):
     if user["role"] != "admin":
         query["rep_id"] = user["id"]
     
-    # Sprint ending soon (within 3 days)
-    sprints = await db.sprints.find({**query, "status": "active"}, {"_id": 0}).to_list(1000)
+    # Sprint ending soon (within 3 days) - with projection for only needed fields
+    sprints = await db.sprints.find(
+        {**query, "status": "active"}, 
+        {"_id": 0, "end_date": 1, "clinic_name": 1, "lead_id": 1}
+    ).to_list(None)
+    
     for sprint in sprints:
         end_date = datetime.fromisoformat(sprint["end_date"].replace('Z', '+00:00')) if 'Z' in sprint["end_date"] else datetime.fromisoformat(sprint["end_date"])
-        if (end_date - today).days <= 3:
+        days_remaining = (end_date - today).days
+        if days_remaining <= 3:
             alerts.append({
                 "type": "sprint_ending",
-                "message": f"Sprint for {sprint['clinic_name']} ends in {(end_date - today).days} days",
+                "message": f"Sprint for {sprint['clinic_name']} ends in {days_remaining} days",
                 "lead_id": sprint["lead_id"],
                 "priority": "high"
             })
     
-    # Subscription renewal approaching (within 7 days)
+    # Subscription renewal approaching (within 7 days) - with projection
     sub_query = {}
     if user["role"] != "admin":
         sub_query["rep_id"] = user["id"]
     
-    subs = await db.subscriptions.find(sub_query, {"_id": 0}).to_list(1000)
+    subs = await db.subscriptions.find(
+        sub_query, 
+        {"_id": 0, "renewal_date": 1, "clinic_name": 1, "lead_id": 1}
+    ).to_list(None)
+    
     for sub in subs:
         renewal_date = datetime.fromisoformat(sub["renewal_date"].replace('Z', '+00:00')) if 'Z' in sub["renewal_date"] else datetime.fromisoformat(sub["renewal_date"])
-        if 0 < (renewal_date - today).days <= 7:
+        days_until_renewal = (renewal_date - today).days
+        if 0 < days_until_renewal <= 7:
             alerts.append({
                 "type": "renewal_approaching",
-                "message": f"Subscription for {sub['clinic_name']} renews in {(renewal_date - today).days} days",
+                "message": f"Subscription for {sub['clinic_name']} renews in {days_until_renewal} days",
                 "lead_id": sub["lead_id"],
                 "priority": "medium"
             })
     
-    # Inactive leads (no activity for 7 days)
-    lead_query = {}
+    # Inactive leads - Optimized with aggregation to get last activity per lead in one query
+    lead_query = {"status": {"$nin": ["subscription_closed", "lost"]}}
     if user["role"] != "admin":
         lead_query["assigned_rep_id"] = user["id"]
     
-    leads = await db.leads.find({**lead_query, "status": {"$nin": ["subscription_closed", "lost"]}}, {"_id": 0}).to_list(1000)
-    for lead in leads:
-        # Check last activity
-        last_activity = await db.activities.find_one(
-            {"lead_id": lead["id"]},
-            {"_id": 0},
-            sort=[("created_at", -1)]
-        )
+    leads = await db.leads.find(
+        lead_query, 
+        {"_id": 0, "id": 1, "clinic_name": 1, "created_at": 1}
+    ).to_list(None)
+    
+    if leads:
+        lead_ids = [lead["id"] for lead in leads]
+        lead_map = {lead["id"]: lead for lead in leads}
         
-        if last_activity:
-            last_date = datetime.fromisoformat(last_activity["created_at"].replace('Z', '+00:00')) if 'Z' in last_activity["created_at"] else datetime.fromisoformat(last_activity["created_at"])
-        else:
-            last_date = datetime.fromisoformat(lead["created_at"].replace('Z', '+00:00')) if 'Z' in lead["created_at"] else datetime.fromisoformat(lead["created_at"])
+        # Get last activity for all leads in one aggregation query
+        last_activities_pipeline = [
+            {"$match": {"lead_id": {"$in": lead_ids}}},
+            {"$sort": {"created_at": -1}},
+            {"$group": {
+                "_id": "$lead_id",
+                "last_activity_date": {"$first": "$created_at"}
+            }}
+        ]
+        last_activities = await db.activities.aggregate(last_activities_pipeline).to_list(None)
+        last_activity_map = {item["_id"]: item["last_activity_date"] for item in last_activities}
         
-        if (today - last_date).days >= 7:
-            alerts.append({
-                "type": "inactive_lead",
-                "message": f"No activity for {lead['clinic_name']} in {(today - last_date).days} days",
-                "lead_id": lead["id"],
-                "priority": "low"
-            })
+        for lead_id, lead in lead_map.items():
+            last_activity_date = last_activity_map.get(lead_id)
+            
+            if last_activity_date:
+                last_date = datetime.fromisoformat(last_activity_date.replace('Z', '+00:00')) if 'Z' in last_activity_date else datetime.fromisoformat(last_activity_date)
+            else:
+                last_date = datetime.fromisoformat(lead["created_at"].replace('Z', '+00:00')) if 'Z' in lead["created_at"] else datetime.fromisoformat(lead["created_at"])
+            
+            days_inactive = (today - last_date).days
+            if days_inactive >= 7:
+                alerts.append({
+                    "type": "inactive_lead",
+                    "message": f"No activity for {lead['clinic_name']} in {days_inactive} days",
+                    "lead_id": lead_id,
+                    "priority": "low"
+                })
     
     return sorted(alerts, key=lambda x: {"high": 0, "medium": 1, "low": 2}[x["priority"]])
 
