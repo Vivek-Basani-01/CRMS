@@ -172,6 +172,21 @@ class SprintResponse(SprintBase):
 PLAN_TYPES = ["Micro", "Small", "Growth", "Enterprise"]
 CONTRACT_TYPES = ["Monthly", "Quarterly", "Half-Year", "Yearly"]
 
+# Pricing constants (Average yearly MRR per plan)
+PLAN_PRICING = {
+    "Micro": 5500,
+    "Small": 9000,
+    "Growth": 16500,
+    "Enterprise": 22000
+}
+
+# Territory definitions
+TERRITORIES = [
+    "Kukatpally", "Miyapur", "Ameerpet", "SR Nagar", 
+    "Kondapur", "Gachibowli", "Madhapur", "Hitech City",
+    "Dilsukhnagar", "LB Nagar", "Jubilee Hills", "Banjara Hills"
+]
+
 class SubscriptionBase(BaseModel):
     lead_id: str
     plan_type: str
@@ -192,6 +207,48 @@ class SubscriptionResponse(SubscriptionBase):
     rep_id: str
     rep_name: str
     created_at: str
+
+# Sales Target Models
+class SalesTargetBase(BaseModel):
+    rep_id: str
+    month: str  # Format: "2026-03"
+    daily_visits_target: int = 15
+    monthly_meetings_target: int = 100
+    monthly_pitches_target: int = 60
+    monthly_sprints_target: int = 20
+    monthly_subscriptions_target: int = 12
+    micro_deals_target: int = 2
+    small_deals_target: int = 2
+    growth_deals_target: int = 1
+    enterprise_deals_target: int = 0
+    revenue_target: float = 0
+
+class SalesTargetCreate(SalesTargetBase):
+    pass
+
+class SalesTargetUpdate(BaseModel):
+    daily_visits_target: Optional[int] = None
+    monthly_meetings_target: Optional[int] = None
+    monthly_pitches_target: Optional[int] = None
+    monthly_sprints_target: Optional[int] = None
+    monthly_subscriptions_target: Optional[int] = None
+    micro_deals_target: Optional[int] = None
+    small_deals_target: Optional[int] = None
+    growth_deals_target: Optional[int] = None
+    enterprise_deals_target: Optional[int] = None
+    revenue_target: Optional[float] = None
+
+class SalesTargetResponse(SalesTargetBase):
+    model_config = ConfigDict(extra="ignore")
+    id: str
+    rep_name: str
+    created_at: str
+    updated_at: str
+
+# User Update Model (for territory assignment)
+class UserUpdate(BaseModel):
+    name: Optional[str] = None
+    territory: Optional[str] = None
 
 # ==================== AUTH HELPERS ====================
 
@@ -629,6 +686,546 @@ async def get_subscriptions(user: dict = Depends(get_current_user)):
     subs = await db.subscriptions.find(query, {"_id": 0}).sort("start_date", -1).to_list(1000)
     return [SubscriptionResponse(**s) for s in subs]
 
+# ==================== SALES TARGET ROUTES ====================
+
+@api_router.post("/targets", response_model=SalesTargetResponse)
+async def create_target(target_data: SalesTargetCreate, user: dict = Depends(require_role(["admin"]))):
+    # Check if target already exists for this rep and month
+    existing = await db.sales_targets.find_one({
+        "rep_id": target_data.rep_id, 
+        "month": target_data.month
+    })
+    if existing:
+        raise HTTPException(status_code=400, detail="Target already exists for this rep and month")
+    
+    # Get rep name
+    rep = await db.users.find_one({"id": target_data.rep_id}, {"_id": 0})
+    if not rep:
+        raise HTTPException(status_code=404, detail="Sales rep not found")
+    
+    target_id = str(uuid.uuid4())
+    now = datetime.now(timezone.utc).isoformat()
+    
+    target_doc = {
+        "id": target_id,
+        **target_data.model_dump(),
+        "rep_name": rep["name"],
+        "created_at": now,
+        "updated_at": now
+    }
+    
+    await db.sales_targets.insert_one(target_doc)
+    return SalesTargetResponse(**target_doc)
+
+@api_router.get("/targets", response_model=List[SalesTargetResponse])
+async def get_targets(
+    month: Optional[str] = None,
+    rep_id: Optional[str] = None,
+    user: dict = Depends(get_current_user)
+):
+    query = {}
+    
+    # Sales reps can only see their own targets
+    if user["role"] != "admin":
+        query["rep_id"] = user["id"]
+    elif rep_id:
+        query["rep_id"] = rep_id
+    
+    if month:
+        query["month"] = month
+    
+    targets = await db.sales_targets.find(query, {"_id": 0}).sort("month", -1).to_list(1000)
+    return [SalesTargetResponse(**t) for t in targets]
+
+@api_router.get("/targets/{target_id}", response_model=SalesTargetResponse)
+async def get_target(target_id: str, user: dict = Depends(get_current_user)):
+    target = await db.sales_targets.find_one({"id": target_id}, {"_id": 0})
+    if not target:
+        raise HTTPException(status_code=404, detail="Target not found")
+    
+    if user["role"] != "admin" and target["rep_id"] != user["id"]:
+        raise HTTPException(status_code=403, detail="Access denied")
+    
+    return SalesTargetResponse(**target)
+
+@api_router.put("/targets/{target_id}", response_model=SalesTargetResponse)
+async def update_target(target_id: str, target_data: SalesTargetUpdate, user: dict = Depends(require_role(["admin"]))):
+    target = await db.sales_targets.find_one({"id": target_id}, {"_id": 0})
+    if not target:
+        raise HTTPException(status_code=404, detail="Target not found")
+    
+    update_data = {k: v for k, v in target_data.model_dump().items() if v is not None}
+    update_data["updated_at"] = datetime.now(timezone.utc).isoformat()
+    
+    await db.sales_targets.update_one({"id": target_id}, {"$set": update_data})
+    
+    updated_target = await db.sales_targets.find_one({"id": target_id}, {"_id": 0})
+    return SalesTargetResponse(**updated_target)
+
+@api_router.delete("/targets/{target_id}")
+async def delete_target(target_id: str, user: dict = Depends(require_role(["admin"]))):
+    result = await db.sales_targets.delete_one({"id": target_id})
+    if result.deleted_count == 0:
+        raise HTTPException(status_code=404, detail="Target not found")
+    return {"message": "Target deleted successfully"}
+
+@api_router.get("/targets/current/{rep_id}")
+async def get_current_target(rep_id: str, user: dict = Depends(get_current_user)):
+    """Get current month's target for a rep"""
+    if user["role"] != "admin" and rep_id != user["id"]:
+        raise HTTPException(status_code=403, detail="Access denied")
+    
+    current_month = datetime.now(timezone.utc).strftime("%Y-%m")
+    target = await db.sales_targets.find_one(
+        {"rep_id": rep_id, "month": current_month}, 
+        {"_id": 0}
+    )
+    
+    if not target:
+        # Return default targets if none set
+        rep = await db.users.find_one({"id": rep_id}, {"_id": 0})
+        return {
+            "id": None,
+            "rep_id": rep_id,
+            "rep_name": rep["name"] if rep else "Unknown",
+            "month": current_month,
+            "daily_visits_target": 15,
+            "monthly_meetings_target": 100,
+            "monthly_pitches_target": 60,
+            "monthly_sprints_target": 20,
+            "monthly_subscriptions_target": 12,
+            "micro_deals_target": 2,
+            "small_deals_target": 2,
+            "growth_deals_target": 1,
+            "enterprise_deals_target": 0,
+            "revenue_target": 200000,
+            "has_target": False
+        }
+    
+    target["has_target"] = True
+    return target
+
+@api_router.get("/performance/{rep_id}")
+async def get_rep_performance_detailed(rep_id: str, user: dict = Depends(get_current_user)):
+    """Get detailed performance with target progress for a rep"""
+    if user["role"] != "admin" and rep_id != user["id"]:
+        raise HTTPException(status_code=403, detail="Access denied")
+    
+    current_month = datetime.now(timezone.utc).strftime("%Y-%m")
+    today = datetime.now(timezone.utc).strftime("%Y-%m-%d")
+    
+    # Get target
+    target = await db.sales_targets.find_one(
+        {"rep_id": rep_id, "month": current_month}, 
+        {"_id": 0}
+    )
+    
+    # Default targets if none set
+    if not target:
+        target = {
+            "daily_visits_target": 15,
+            "monthly_meetings_target": 100,
+            "monthly_pitches_target": 60,
+            "monthly_sprints_target": 20,
+            "monthly_subscriptions_target": 12,
+            "micro_deals_target": 2,
+            "small_deals_target": 2,
+            "growth_deals_target": 1,
+            "enterprise_deals_target": 0,
+            "revenue_target": 200000
+        }
+    
+    # Get activities for current month
+    activities_pipeline = [
+        {"$match": {"rep_id": rep_id, "created_at": {"$regex": f"^{current_month}"}}},
+        {"$group": {
+            "_id": "$activity_type",
+            "count": {"$sum": 1}
+        }}
+    ]
+    activities = await db.activities.aggregate(activities_pipeline).to_list(None)
+    activity_counts = {a["_id"]: a["count"] for a in activities}
+    
+    # Get today's visits
+    today_visits = await db.activities.count_documents({
+        "rep_id": rep_id,
+        "activity_type": "clinic_visit",
+        "created_at": {"$regex": f"^{today}"}
+    })
+    
+    # Get sprints for current month
+    sprints_count = await db.sprints.count_documents({
+        "rep_id": rep_id,
+        "created_at": {"$regex": f"^{current_month}"}
+    })
+    
+    # Get subscriptions for current month by tier
+    subs_pipeline = [
+        {"$match": {"rep_id": rep_id, "created_at": {"$regex": f"^{current_month}"}}},
+        {"$group": {
+            "_id": "$plan_type",
+            "count": {"$sum": 1},
+            "revenue": {"$sum": "$monthly_value"}
+        }}
+    ]
+    subs = await db.subscriptions.aggregate(subs_pipeline).to_list(None)
+    subs_by_tier = {s["_id"]: {"count": s["count"], "revenue": s["revenue"]} for s in subs}
+    
+    total_subs = sum(s["count"] for s in subs_by_tier.values())
+    total_revenue = sum(s["revenue"] for s in subs_by_tier.values())
+    
+    # Calculate progress percentages
+    visits_progress = min(100, round((activity_counts.get("clinic_visit", 0) / target["monthly_meetings_target"]) * 100)) if target["monthly_meetings_target"] > 0 else 0
+    meetings_progress = min(100, round((activity_counts.get("doctor_meeting", 0) / target["monthly_meetings_target"]) * 100)) if target["monthly_meetings_target"] > 0 else 0
+    pitches_progress = min(100, round((activity_counts.get("pitch_delivered", 0) / target["monthly_pitches_target"]) * 100)) if target["monthly_pitches_target"] > 0 else 0
+    sprints_progress = min(100, round((sprints_count / target["monthly_sprints_target"]) * 100)) if target["monthly_sprints_target"] > 0 else 0
+    subs_progress = min(100, round((total_subs / target["monthly_subscriptions_target"]) * 100)) if target["monthly_subscriptions_target"] > 0 else 0
+    revenue_progress = min(100, round((total_revenue / target["revenue_target"]) * 100)) if target["revenue_target"] > 0 else 0
+    
+    # Calculate gaps
+    sprints_gap = max(0, target["monthly_sprints_target"] - sprints_count)
+    subs_gap = max(0, target["monthly_subscriptions_target"] - total_subs)
+    growth_enterprise_gap = max(0, (target["growth_deals_target"] + target["enterprise_deals_target"]) - (subs_by_tier.get("Growth", {}).get("count", 0) + subs_by_tier.get("Enterprise", {}).get("count", 0)))
+    
+    # Days remaining in month
+    days_in_month = 30  # Simplified
+    current_day = datetime.now(timezone.utc).day
+    days_remaining = max(1, days_in_month - current_day)
+    
+    return {
+        "rep_id": rep_id,
+        "month": current_month,
+        "targets": target,
+        "actuals": {
+            "daily_visits": today_visits,
+            "monthly_visits": activity_counts.get("clinic_visit", 0),
+            "monthly_meetings": activity_counts.get("doctor_meeting", 0),
+            "monthly_pitches": activity_counts.get("pitch_delivered", 0),
+            "monthly_sprints": sprints_count,
+            "monthly_subscriptions": total_subs,
+            "revenue": total_revenue
+        },
+        "subscription_mix": {
+            "micro": subs_by_tier.get("Micro", {}).get("count", 0),
+            "small": subs_by_tier.get("Small", {}).get("count", 0),
+            "growth": subs_by_tier.get("Growth", {}).get("count", 0),
+            "enterprise": subs_by_tier.get("Enterprise", {}).get("count", 0)
+        },
+        "progress": {
+            "visits": visits_progress,
+            "meetings": meetings_progress,
+            "pitches": pitches_progress,
+            "sprints": sprints_progress,
+            "subscriptions": subs_progress,
+            "revenue": revenue_progress
+        },
+        "gaps": {
+            "sprints_needed": sprints_gap,
+            "subscriptions_needed": subs_gap,
+            "growth_enterprise_needed": growth_enterprise_gap
+        },
+        "days_remaining": days_remaining,
+        "projected_mrr": total_revenue + (subs_gap * PLAN_PRICING.get("Small", 9000))  # Estimated projection
+    }
+
+# ==================== TERRITORY ROUTES ====================
+
+@api_router.get("/territories")
+async def get_territories(user: dict = Depends(get_current_user)):
+    return {"territories": TERRITORIES}
+
+@api_router.put("/users/{user_id}/territory")
+async def assign_territory(user_id: str, territory: str, user: dict = Depends(require_role(["admin"]))):
+    if territory not in TERRITORIES:
+        raise HTTPException(status_code=400, detail=f"Invalid territory. Must be one of: {TERRITORIES}")
+    
+    result = await db.users.update_one(
+        {"id": user_id},
+        {"$set": {"territory": territory, "updated_at": datetime.now(timezone.utc).isoformat()}}
+    )
+    
+    if result.matched_count == 0:
+        raise HTTPException(status_code=404, detail="User not found")
+    
+    return {"message": "Territory assigned successfully"}
+
+@api_router.get("/territories/stats")
+async def get_territory_stats(user: dict = Depends(require_role(["admin"]))):
+    """Get lead and subscription stats by territory"""
+    # Get leads by territory (using area field)
+    leads_pipeline = [
+        {"$group": {
+            "_id": "$area",
+            "total_leads": {"$sum": 1},
+            "converted": {"$sum": {"$cond": [{"$eq": ["$status", "subscription_closed"]}, 1, 0]}}
+        }}
+    ]
+    leads_by_area = await db.leads.aggregate(leads_pipeline).to_list(None)
+    
+    # Get reps by territory
+    reps = await db.users.find({"role": "sales_rep"}, {"_id": 0, "password": 0}).to_list(100)
+    reps_by_territory = {}
+    for rep in reps:
+        territory = rep.get("territory", "Unassigned")
+        if territory not in reps_by_territory:
+            reps_by_territory[territory] = []
+        reps_by_territory[territory].append(rep["name"])
+    
+    return {
+        "leads_by_area": {item["_id"]: {"total": item["total_leads"], "converted": item["converted"]} for item in leads_by_area if item["_id"]},
+        "reps_by_territory": reps_by_territory
+    }
+
+# ==================== ENHANCED WAR ROOM ====================
+
+@api_router.get("/dashboard/war-room-enhanced")
+async def get_war_room_enhanced(user: dict = Depends(require_role(["admin"]))):
+    """Enhanced War Room with target comparison and color indicators"""
+    today = datetime.now(timezone.utc).strftime("%Y-%m-%d")
+    current_month = datetime.now(timezone.utc).strftime("%Y-%m")
+    current_day = datetime.now(timezone.utc).day
+    
+    # Get all sales reps
+    reps = await db.users.find({"role": "sales_rep"}, {"_id": 0, "password": 0}).to_list(100)
+    rep_ids = [rep["id"] for rep in reps]
+    rep_map = {rep["id"]: rep for rep in reps}
+    
+    # Get targets for all reps
+    targets = await db.sales_targets.find(
+        {"rep_id": {"$in": rep_ids}, "month": current_month},
+        {"_id": 0}
+    ).to_list(None)
+    target_map = {t["rep_id"]: t for t in targets}
+    
+    # Batch query: Get all today's activities grouped by rep_id and activity_type
+    activities_pipeline = [
+        {"$match": {"rep_id": {"$in": rep_ids}, "created_at": {"$regex": f"^{today}"}}},
+        {"$group": {
+            "_id": {"rep_id": "$rep_id", "activity_type": "$activity_type"},
+            "count": {"$sum": 1}
+        }}
+    ]
+    activities = await db.activities.aggregate(activities_pipeline).to_list(None)
+    
+    activity_counts = {}
+    for item in activities:
+        rep_id = item["_id"]["rep_id"]
+        activity_type = item["_id"]["activity_type"]
+        if rep_id not in activity_counts:
+            activity_counts[rep_id] = {}
+        activity_counts[rep_id][activity_type] = item["count"]
+    
+    # Get month-to-date subscriptions by rep
+    subs_pipeline = [
+        {"$match": {"rep_id": {"$in": rep_ids}, "created_at": {"$regex": f"^{current_month}"}}},
+        {"$group": {"_id": "$rep_id", "count": {"$sum": 1}, "mrr": {"$sum": "$monthly_value"}}}
+    ]
+    subs = await db.subscriptions.aggregate(subs_pipeline).to_list(None)
+    subs_map = {item["_id"]: {"count": item["count"], "mrr": item["mrr"]} for item in subs}
+    
+    # Get month-to-date sprints by rep
+    sprints_pipeline = [
+        {"$match": {"rep_id": {"$in": rep_ids}, "created_at": {"$regex": f"^{current_month}"}}},
+        {"$group": {"_id": "$rep_id", "count": {"$sum": 1}}}
+    ]
+    sprints = await db.sprints.aggregate(sprints_pipeline).to_list(None)
+    sprints_map = {item["_id"]: item["count"] for item in sprints}
+    
+    # Build war room data with status indicators
+    war_room_data = []
+    for rep_id in rep_ids:
+        rep = rep_map[rep_id]
+        rep_activities = activity_counts.get(rep_id, {})
+        target = target_map.get(rep_id, {
+            "daily_visits_target": 15,
+            "monthly_subscriptions_target": 12,
+            "monthly_sprints_target": 20,
+            "revenue_target": 200000
+        })
+        
+        daily_visits = rep_activities.get("clinic_visit", 0)
+        daily_pitches = rep_activities.get("pitch_delivered", 0)
+        mtd_subs = subs_map.get(rep_id, {}).get("count", 0)
+        mtd_mrr = subs_map.get(rep_id, {}).get("mrr", 0)
+        mtd_sprints = sprints_map.get(rep_id, 0)
+        
+        # Calculate expected pace
+        expected_subs_pace = (target["monthly_subscriptions_target"] / 30) * current_day
+        expected_sprints_pace = (target["monthly_sprints_target"] / 30) * current_day
+        
+        # Determine status
+        def get_status(actual, expected):
+            if actual >= expected:
+                return "green"
+            elif actual >= expected * 0.7:
+                return "yellow"
+            return "red"
+        
+        visit_status = "green" if daily_visits >= target["daily_visits_target"] else ("yellow" if daily_visits >= 10 else "red")
+        pitch_status = "green" if daily_pitches >= 2 else ("yellow" if daily_pitches >= 1 else "red")
+        subs_status = get_status(mtd_subs, expected_subs_pace)
+        sprints_status = get_status(mtd_sprints, expected_sprints_pace)
+        
+        war_room_data.append({
+            "rep_id": rep_id,
+            "rep_name": rep["name"],
+            "territory": rep.get("territory", "Unassigned"),
+            "daily_visits": daily_visits,
+            "daily_visits_target": target["daily_visits_target"],
+            "daily_meetings": rep_activities.get("doctor_meeting", 0),
+            "daily_pitches": daily_pitches,
+            "mtd_sprints": mtd_sprints,
+            "mtd_sprints_target": target["monthly_sprints_target"],
+            "mtd_subscriptions": mtd_subs,
+            "mtd_subs_target": target["monthly_subscriptions_target"],
+            "mtd_mrr": mtd_mrr,
+            "points": rep.get("points", 0),
+            "status": {
+                "visits": visit_status,
+                "pitches": pitch_status,
+                "sprints": sprints_status,
+                "subscriptions": subs_status
+            }
+        })
+    
+    # Team totals
+    totals = {
+        "daily_visits": sum(r["daily_visits"] for r in war_room_data),
+        "daily_meetings": sum(r["daily_meetings"] for r in war_room_data),
+        "daily_pitches": sum(r["daily_pitches"] for r in war_room_data),
+        "mtd_sprints": sum(r["mtd_sprints"] for r in war_room_data),
+        "mtd_subscriptions": sum(r["mtd_subscriptions"] for r in war_room_data),
+        "mtd_mrr": sum(r["mtd_mrr"] for r in war_room_data)
+    }
+    
+    return {
+        "date": today,
+        "day_of_month": current_day,
+        "reps": sorted(war_room_data, key=lambda x: x["points"], reverse=True),
+        "totals": totals
+    }
+
+# ==================== PERFORMANCE ALERTS ====================
+
+@api_router.get("/performance-alerts")
+async def get_performance_alerts(user: dict = Depends(require_role(["admin"]))):
+    """Get alerts for underperforming reps"""
+    today = datetime.now(timezone.utc).strftime("%Y-%m-%d")
+    
+    # Get all sales reps
+    reps = await db.users.find({"role": "sales_rep"}, {"_id": 0, "password": 0}).to_list(100)
+    rep_ids = [rep["id"] for rep in reps]
+    rep_map = {rep["id"]: rep for rep in reps}
+    
+    # Get today's activities
+    activities_pipeline = [
+        {"$match": {"rep_id": {"$in": rep_ids}, "created_at": {"$regex": f"^{today}"}}},
+        {"$group": {
+            "_id": {"rep_id": "$rep_id", "activity_type": "$activity_type"},
+            "count": {"$sum": 1}
+        }}
+    ]
+    activities = await db.activities.aggregate(activities_pipeline).to_list(None)
+    
+    activity_counts = {}
+    for item in activities:
+        rep_id = item["_id"]["rep_id"]
+        activity_type = item["_id"]["activity_type"]
+        if rep_id not in activity_counts:
+            activity_counts[rep_id] = {}
+        activity_counts[rep_id][activity_type] = item["count"]
+    
+    alerts = []
+    for rep_id in rep_ids:
+        rep = rep_map[rep_id]
+        rep_activities = activity_counts.get(rep_id, {})
+        
+        visits = rep_activities.get("clinic_visit", 0)
+        pitches = rep_activities.get("pitch_delivered", 0)
+        
+        if visits < 10:
+            alerts.append({
+                "type": "low_visits",
+                "rep_id": rep_id,
+                "rep_name": rep["name"],
+                "message": f"{rep['name']} has only {visits} clinic visits today (target: 15)",
+                "priority": "high" if visits < 5 else "medium"
+            })
+        
+        if pitches < 2:
+            alerts.append({
+                "type": "low_pitches",
+                "rep_id": rep_id,
+                "rep_name": rep["name"],
+                "message": f"{rep['name']} has only {pitches} pitches today (target: 2+)",
+                "priority": "high" if pitches == 0 else "medium"
+            })
+    
+    return sorted(alerts, key=lambda x: 0 if x["priority"] == "high" else 1)
+
+# ==================== REVENUE COMMAND CENTER ====================
+
+@api_router.get("/dashboard/revenue-command")
+async def get_revenue_command(user: dict = Depends(require_role(["admin"]))):
+    """Revenue Command Center with target vs achieved"""
+    current_month = datetime.now(timezone.utc).strftime("%Y-%m")
+    
+    # Get all targets for current month
+    targets = await db.sales_targets.find(
+        {"month": current_month},
+        {"_id": 0}
+    ).to_list(None)
+    
+    total_revenue_target = sum(t.get("revenue_target", 0) for t in targets)
+    
+    # Get actual revenue
+    subs_pipeline = [
+        {"$match": {"created_at": {"$regex": f"^{current_month}"}}},
+        {"$group": {
+            "_id": "$plan_type",
+            "count": {"$sum": 1},
+            "revenue": {"$sum": "$monthly_value"}
+        }}
+    ]
+    subs = await db.subscriptions.aggregate(subs_pipeline).to_list(None)
+    
+    revenue_by_tier = {s["_id"]: {"count": s["count"], "revenue": s["revenue"]} for s in subs}
+    total_revenue = sum(s["revenue"] for s in revenue_by_tier.values())
+    total_deals = sum(s["count"] for s in revenue_by_tier.values())
+    
+    # Get pipeline stats
+    leads_count = await db.leads.count_documents({})
+    active_sprints = await db.sprints.count_documents({"status": "active"})
+    completed_sprints = await db.sprints.count_documents({"status": "completed", "created_at": {"$regex": f"^{current_month}"}})
+    
+    # Sprint conversion rate
+    total_sprints_month = await db.sprints.count_documents({"created_at": {"$regex": f"^{current_month}"}})
+    sprint_conversion = (completed_sprints / total_sprints_month * 100) if total_sprints_month > 0 else 0
+    
+    # Pipeline value estimation
+    pipeline_value = active_sprints * 15000  # Average deal value
+    
+    return {
+        "month": current_month,
+        "revenue": {
+            "target": total_revenue_target,
+            "achieved": total_revenue,
+            "progress": round((total_revenue / total_revenue_target * 100) if total_revenue_target > 0 else 0, 1),
+            "gap": max(0, total_revenue_target - total_revenue)
+        },
+        "deals": {
+            "total": total_deals,
+            "by_tier": revenue_by_tier
+        },
+        "pipeline": {
+            "total_leads": leads_count,
+            "active_sprints": active_sprints,
+            "pipeline_value": pipeline_value,
+            "sprint_conversion_rate": round(sprint_conversion, 1)
+        },
+        "pricing_reference": PLAN_PRICING
+    }
+
 # ==================== LEADERBOARD ROUTES ====================
 
 @api_router.get("/leaderboard")
@@ -971,35 +1568,85 @@ async def seed_data():
     await db.sprints.delete_many({})
     await db.subscriptions.delete_many({})
     await db.points_history.delete_many({})
+    await db.sales_targets.delete_many({})
     
     now = datetime.now(timezone.utc)
+    current_month = now.strftime("%Y-%m")
     
-    # Create users
+    # Create users with territories (matching PDF data)
     users = [
-        {"id": str(uuid.uuid4()), "email": "admin@nyra.com", "name": "Rahul Sharma", "role": "admin", "password": hash_password("admin123"), "points": 0, "created_at": now.isoformat(), "updated_at": now.isoformat()},
-        {"id": str(uuid.uuid4()), "email": "rep1@nyra.com", "name": "Priya Patel", "role": "sales_rep", "password": hash_password("rep123"), "points": 285, "created_at": now.isoformat(), "updated_at": now.isoformat()},
-        {"id": str(uuid.uuid4()), "email": "rep2@nyra.com", "name": "Amit Kumar", "role": "sales_rep", "password": hash_password("rep123"), "points": 220, "created_at": now.isoformat(), "updated_at": now.isoformat()},
-        {"id": str(uuid.uuid4()), "email": "rep3@nyra.com", "name": "Sneha Reddy", "role": "sales_rep", "password": hash_password("rep123"), "points": 175, "created_at": now.isoformat(), "updated_at": now.isoformat()},
-        {"id": str(uuid.uuid4()), "email": "ops@nyra.com", "name": "Vikram Singh", "role": "operations", "password": hash_password("ops123"), "points": 0, "created_at": now.isoformat(), "updated_at": now.isoformat()},
+        {"id": str(uuid.uuid4()), "email": "admin@nyra.com", "name": "Rahul Sharma", "role": "admin", "password": hash_password("admin123"), "points": 0, "territory": None, "created_at": now.isoformat(), "updated_at": now.isoformat()},
+        {"id": str(uuid.uuid4()), "email": "prudhvi@nyra.com", "name": "Prudhvi", "role": "sales_rep", "password": hash_password("rep123"), "points": 285, "territory": "Kukatpally", "created_at": now.isoformat(), "updated_at": now.isoformat()},
+        {"id": str(uuid.uuid4()), "email": "prem@nyra.com", "name": "Prem", "role": "sales_rep", "password": hash_password("rep123"), "points": 220, "territory": "Ameerpet", "created_at": now.isoformat(), "updated_at": now.isoformat()},
+        {"id": str(uuid.uuid4()), "email": "bharat@nyra.com", "name": "Bharat", "role": "sales_rep", "password": hash_password("rep123"), "points": 175, "territory": "Kondapur", "created_at": now.isoformat(), "updated_at": now.isoformat()},
+        {"id": str(uuid.uuid4()), "email": "ram@nyra.com", "name": "Ram", "role": "sales_rep", "password": hash_password("rep123"), "points": 150, "territory": "Madhapur", "created_at": now.isoformat(), "updated_at": now.isoformat()},
+        {"id": str(uuid.uuid4()), "email": "joshi@nyra.com", "name": "Joshi", "role": "sales_rep", "password": hash_password("rep123"), "points": 120, "territory": "Dilsukhnagar", "created_at": now.isoformat(), "updated_at": now.isoformat()},
+        {"id": str(uuid.uuid4()), "email": "ops@nyra.com", "name": "Vikram Singh", "role": "operations", "password": hash_password("ops123"), "points": 0, "territory": None, "created_at": now.isoformat(), "updated_at": now.isoformat()},
     ]
     
     await db.users.insert_many(users)
     
-    rep_ids = [u["id"] for u in users if u["role"] == "sales_rep"]
-    rep_names = {u["id"]: u["name"] for u in users if u["role"] == "sales_rep"}
+    rep_users = [u for u in users if u["role"] == "sales_rep"]
+    rep_ids = [u["id"] for u in rep_users]
+    rep_names = {u["id"]: u["name"] for u in rep_users}
     
-    # Create leads
+    # Create sales targets based on PDF data (March targets)
+    targets_data = [
+        {"name": "Prudhvi", "micro": 2, "small": 1, "growth": 1, "enterprise": 0},
+        {"name": "Prem", "micro": 2, "small": 1, "growth": 0, "enterprise": 0},
+        {"name": "Bharat", "micro": 2, "small": 1, "growth": 1, "enterprise": 0},
+        {"name": "Ram", "micro": 1, "small": 2, "growth": 1, "enterprise": 1},
+        {"name": "Joshi", "micro": 1, "small": 1, "growth": 1, "enterprise": 1},
+    ]
+    
+    sales_targets = []
+    for rep in rep_users:
+        target_data = next((t for t in targets_data if t["name"] == rep["name"]), None)
+        if target_data:
+            total_deals = target_data["micro"] + target_data["small"] + target_data["growth"] + target_data["enterprise"]
+            estimated_revenue = (
+                target_data["micro"] * 5500 +
+                target_data["small"] * 9000 +
+                target_data["growth"] * 16500 +
+                target_data["enterprise"] * 22000
+            )
+            
+            target = {
+                "id": str(uuid.uuid4()),
+                "rep_id": rep["id"],
+                "rep_name": rep["name"],
+                "month": current_month,
+                "daily_visits_target": 15,
+                "monthly_meetings_target": 100,
+                "monthly_pitches_target": 60,
+                "monthly_sprints_target": 20,
+                "monthly_subscriptions_target": total_deals,
+                "micro_deals_target": target_data["micro"],
+                "small_deals_target": target_data["small"],
+                "growth_deals_target": target_data["growth"],
+                "enterprise_deals_target": target_data["enterprise"],
+                "revenue_target": estimated_revenue,
+                "created_at": now.isoformat(),
+                "updated_at": now.isoformat()
+            }
+            sales_targets.append(target)
+    
+    await db.sales_targets.insert_many(sales_targets)
+    
+    # Create leads with territory-based areas
     leads_data = [
-        {"clinic_name": "Smile Dental Clinic", "doctor_name": "Dr. Anil Mehta", "specialization": "Dental", "phone_number": "9876543210", "address": "123 MG Road", "area": "Koramangala", "city": "Bangalore", "monthly_appointments": 300, "num_branches": 2, "lead_source": "Google", "status": "subscription_closed"},
-        {"clinic_name": "HealthFirst Clinic", "doctor_name": "Dr. Sunita Rao", "specialization": "General", "phone_number": "9876543211", "address": "456 Brigade Road", "area": "Indiranagar", "city": "Bangalore", "monthly_appointments": 500, "num_branches": 3, "lead_source": "Referral", "status": "sprint_started"},
-        {"clinic_name": "Ortho Care Center", "doctor_name": "Dr. Rajesh Iyer", "specialization": "Ortho", "phone_number": "9876543212", "address": "789 Whitefield", "area": "Whitefield", "city": "Bangalore", "monthly_appointments": 200, "num_branches": 1, "lead_source": "Cold Call", "status": "pitch_delivered"},
-        {"clinic_name": "Skin & Hair Clinic", "doctor_name": "Dr. Meera Gupta", "specialization": "Dermatology", "phone_number": "9876543213", "address": "321 HSR Layout", "area": "HSR Layout", "city": "Bangalore", "monthly_appointments": 400, "num_branches": 2, "lead_source": "Practo", "status": "meeting_scheduled"},
-        {"clinic_name": "Kids Care Pediatrics", "doctor_name": "Dr. Ravi Shankar", "specialization": "Pediatrics", "phone_number": "9876543214", "address": "654 Jayanagar", "area": "Jayanagar", "city": "Bangalore", "monthly_appointments": 350, "num_branches": 1, "lead_source": "Walk-in", "status": "contacted"},
-        {"clinic_name": "Heart Care Hospital", "doctor_name": "Dr. Suresh Reddy", "specialization": "Cardiology", "phone_number": "9876543215", "address": "987 Electronic City", "area": "Electronic City", "city": "Bangalore", "monthly_appointments": 600, "num_branches": 4, "lead_source": "LinkedIn", "status": "sprint_completed"},
-        {"clinic_name": "Clear Vision Eye Center", "doctor_name": "Dr. Kavita Nair", "specialization": "Ophthalmology", "phone_number": "9876543216", "address": "147 Marathahalli", "area": "Marathahalli", "city": "Bangalore", "monthly_appointments": 250, "num_branches": 1, "lead_source": "Google", "status": "new_lead"},
-        {"clinic_name": "ENT Specialists", "doctor_name": "Dr. Prakash Yadav", "specialization": "ENT", "phone_number": "9876543217", "address": "258 BTM Layout", "area": "BTM Layout", "city": "Bangalore", "monthly_appointments": 180, "num_branches": 1, "lead_source": "JustDial", "status": "sprint_offered"},
-        {"clinic_name": "City Dental Care", "doctor_name": "Dr. Anita Sharma", "specialization": "Dental", "phone_number": "9876543218", "address": "369 Malleshwaram", "area": "Malleshwaram", "city": "Bangalore", "monthly_appointments": 280, "num_branches": 2, "lead_source": "Referral", "status": "new_lead"},
-        {"clinic_name": "Apollo Family Clinic", "doctor_name": "Dr. Mohan Das", "specialization": "General", "phone_number": "9876543219", "address": "741 Yelahanka", "area": "Yelahanka", "city": "Bangalore", "monthly_appointments": 450, "num_branches": 2, "lead_source": "Google", "status": "contacted"},
+        {"clinic_name": "Smile Dental Clinic", "doctor_name": "Dr. Anil Mehta", "specialization": "Dental", "phone_number": "9876543210", "address": "123 MG Road", "area": "Kukatpally", "city": "Hyderabad", "monthly_appointments": 300, "num_branches": 2, "lead_source": "Google", "status": "subscription_closed"},
+        {"clinic_name": "HealthFirst Clinic", "doctor_name": "Dr. Sunita Rao", "specialization": "General", "phone_number": "9876543211", "address": "456 Main Road", "area": "Ameerpet", "city": "Hyderabad", "monthly_appointments": 500, "num_branches": 3, "lead_source": "Referral", "status": "sprint_started"},
+        {"clinic_name": "Ortho Care Center", "doctor_name": "Dr. Rajesh Iyer", "specialization": "Ortho", "phone_number": "9876543212", "address": "789 Tech Park", "area": "Kondapur", "city": "Hyderabad", "monthly_appointments": 200, "num_branches": 1, "lead_source": "Cold Call", "status": "pitch_delivered"},
+        {"clinic_name": "Skin & Hair Clinic", "doctor_name": "Dr. Meera Gupta", "specialization": "Dermatology", "phone_number": "9876543213", "address": "321 IT Hub", "area": "Madhapur", "city": "Hyderabad", "monthly_appointments": 400, "num_branches": 2, "lead_source": "Practo", "status": "meeting_scheduled"},
+        {"clinic_name": "Kids Care Pediatrics", "doctor_name": "Dr. Ravi Shankar", "specialization": "Pediatrics", "phone_number": "9876543214", "address": "654 Mall Road", "area": "Dilsukhnagar", "city": "Hyderabad", "monthly_appointments": 350, "num_branches": 1, "lead_source": "Walk-in", "status": "contacted"},
+        {"clinic_name": "Heart Care Hospital", "doctor_name": "Dr. Suresh Reddy", "specialization": "Cardiology", "phone_number": "9876543215", "address": "987 Tech City", "area": "Gachibowli", "city": "Hyderabad", "monthly_appointments": 600, "num_branches": 4, "lead_source": "LinkedIn", "status": "sprint_completed"},
+        {"clinic_name": "Clear Vision Eye Center", "doctor_name": "Dr. Kavita Nair", "specialization": "Ophthalmology", "phone_number": "9876543216", "address": "147 IT Park", "area": "Hitech City", "city": "Hyderabad", "monthly_appointments": 250, "num_branches": 1, "lead_source": "Google", "status": "new_lead"},
+        {"clinic_name": "ENT Specialists", "doctor_name": "Dr. Prakash Yadav", "specialization": "ENT", "phone_number": "9876543217", "address": "258 Central", "area": "SR Nagar", "city": "Hyderabad", "monthly_appointments": 180, "num_branches": 1, "lead_source": "JustDial", "status": "sprint_offered"},
+        {"clinic_name": "City Dental Care", "doctor_name": "Dr. Anita Sharma", "specialization": "Dental", "phone_number": "9876543218", "address": "369 Ring Road", "area": "Miyapur", "city": "Hyderabad", "monthly_appointments": 280, "num_branches": 2, "lead_source": "Referral", "status": "new_lead"},
+        {"clinic_name": "Apollo Family Clinic", "doctor_name": "Dr. Mohan Das", "specialization": "General", "phone_number": "9876543219", "address": "741 New City", "area": "LB Nagar", "city": "Hyderabad", "monthly_appointments": 450, "num_branches": 2, "lead_source": "Google", "status": "contacted"},
+        {"clinic_name": "Prime Ortho Hospital", "doctor_name": "Dr. Venkat Rao", "specialization": "Ortho", "phone_number": "9876543220", "address": "852 Main Street", "area": "Kukatpally", "city": "Hyderabad", "monthly_appointments": 550, "num_branches": 3, "lead_source": "Practo", "status": "subscription_closed"},
+        {"clinic_name": "Wellness Clinic", "doctor_name": "Dr. Lakshmi Devi", "specialization": "General", "phone_number": "9876543221", "address": "963 Park View", "area": "Kondapur", "city": "Hyderabad", "monthly_appointments": 320, "num_branches": 1, "lead_source": "Google", "status": "subscription_closed"},
     ]
     
     leads = []
@@ -1065,32 +1712,38 @@ async def seed_data():
     
     await db.sprints.insert_many(sprints)
     
-    # Create subscriptions
+    # Create subscriptions with proper pricing
     subscriptions = []
     sub_leads = [l for l in leads if l["status"] == "subscription_closed"]
     
-    for lead in sub_leads:
-        plan_types = ["Growth", "Enterprise", "Small"]
-        contract_types = ["Yearly", "Half-Year", "Quarterly"]
+    plan_configs = [
+        {"plan": "Micro", "contract": "Yearly", "monthly_value": 5500},
+        {"plan": "Small", "contract": "Half-Year", "monthly_value": 10000},
+        {"plan": "Growth", "contract": "Yearly", "monthly_value": 16500},
+    ]
+    
+    for i, lead in enumerate(sub_leads):
+        config = plan_configs[i % len(plan_configs)]
         
         sub = {
             "id": str(uuid.uuid4()),
             "lead_id": lead["id"],
             "clinic_name": lead["clinic_name"],
-            "plan_type": plan_types[sub_leads.index(lead) % len(plan_types)],
-            "contract_type": contract_types[sub_leads.index(lead) % len(contract_types)],
+            "plan_type": config["plan"],
+            "contract_type": config["contract"],
             "start_date": (now - timedelta(days=5)).isoformat(),
             "renewal_date": (now + timedelta(days=360)).isoformat(),
             "minutes_allocation": 5000,
             "branch_count": lead["num_branches"],
-            "monthly_value": 15000 if lead["num_branches"] > 1 else 8000,
+            "monthly_value": config["monthly_value"],
             "rep_id": lead["assigned_rep_id"],
             "rep_name": lead["assigned_rep_name"],
             "created_at": (now - timedelta(days=5)).isoformat()
         }
         subscriptions.append(sub)
     
-    await db.subscriptions.insert_many(subscriptions)
+    if subscriptions:
+        await db.subscriptions.insert_many(subscriptions)
     
     return {
         "message": "Seed data created successfully",
@@ -1099,11 +1752,12 @@ async def seed_data():
             "leads": len(leads),
             "activities": len(activities),
             "sprints": len(sprints),
-            "subscriptions": len(subscriptions)
+            "subscriptions": len(subscriptions),
+            "targets": len(sales_targets)
         },
         "credentials": {
             "admin": {"email": "admin@nyra.com", "password": "admin123"},
-            "sales_rep": {"email": "rep1@nyra.com", "password": "rep123"},
+            "sales_rep": {"email": "prudhvi@nyra.com", "password": "rep123"},
             "operations": {"email": "ops@nyra.com", "password": "ops123"}
         }
     }

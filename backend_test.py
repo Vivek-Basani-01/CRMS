@@ -21,7 +21,7 @@ class NyraCRMTester:
         
         # Test credentials
         self.admin_creds = {"email": "admin@nyra.com", "password": "admin123"}
-        self.rep_creds = {"email": "rep1@nyra.com", "password": "rep123"}
+        self.rep_creds = {"email": "prudhvi@nyra.com", "password": "rep123"}
 
     def log_result(self, test_name: str, passed: bool, message: str = "", response_data: Any = None):
         """Log test result"""
@@ -283,20 +283,253 @@ class NyraCRMTester:
             self.log_result("Alerts", False, f"Status {status}: Failed to fetch alerts")
             return False
 
+    def test_targets_crud(self):
+        """Test sales targets CRUD operations (Sales Target Engine)"""
+        current_month = datetime.now().strftime("%Y-%m")
+        
+        # Test getting targets
+        success, data, status = self.make_request("GET", f"/targets?month={current_month}", token=self.admin_token)
+        
+        if success:
+            targets_count = len(data) if isinstance(data, list) else 0
+            self.log_result("Targets GET", True, f"Retrieved {targets_count} targets for {current_month}")
+        else:
+            self.log_result("Targets GET", False, f"Status {status}: Failed to fetch targets")
+            return False
+        
+        # Test getting sales reps for target creation
+        success, reps_data, status = self.make_request("GET", "/users/sales-reps", token=self.admin_token)
+        
+        if not success or not isinstance(reps_data, list) or len(reps_data) == 0:
+            self.log_result("Targets CREATE", False, "No sales reps available for target creation")
+            return False
+        
+        # Use first sales rep for target creation test
+        test_rep = reps_data[0]
+        
+        # Create a new target
+        new_target = {
+            "rep_id": test_rep["id"],
+            "month": current_month,
+            "daily_visits_target": 20,
+            "monthly_meetings_target": 120,
+            "monthly_pitches_target": 80,
+            "monthly_sprints_target": 25,
+            "monthly_subscriptions_target": 15,
+            "micro_deals_target": 3,
+            "small_deals_target": 2,
+            "growth_deals_target": 1,
+            "enterprise_deals_target": 1,
+            "revenue_target": 250000
+        }
+        
+        success, data, status = self.make_request("POST", "/targets", new_target, token=self.admin_token)
+        
+        if success and "id" in data:
+            target_id = data["id"]
+            self.log_result("Targets CREATE", True, f"Created target for {test_rep['name']} (ID: {target_id})")
+            
+            # Test updating the target
+            update_data = {"revenue_target": 300000}
+            success, data, status = self.make_request("PUT", f"/targets/{target_id}", update_data, token=self.admin_token)
+            
+            if success:
+                self.log_result("Targets UPDATE", True, f"Updated target {target_id}")
+            else:
+                self.log_result("Targets UPDATE", False, f"Status {status}: Failed to update target")
+                
+            return True
+        else:
+            # Target might already exist, which is OK
+            if status == 400 and "already exists" in str(data.get("detail", "")):
+                self.log_result("Targets CREATE", True, f"Target already exists for {test_rep['name']} (expected)")
+                return True
+            else:
+                self.log_result("Targets CREATE", False, f"Status {status}: Failed to create target - {data.get('detail', 'Unknown error')}")
+                return False
+
+    def test_performance_detailed(self):
+        """Test detailed performance endpoint with target progress"""
+        # Test getting sales reps first
+        success, reps_data, status = self.make_request("GET", "/users/sales-reps", token=self.admin_token)
+        
+        if not success or not isinstance(reps_data, list) or len(reps_data) == 0:
+            self.log_result("Performance Detailed", False, "No sales reps available for performance test")
+            return False
+        
+        # Test performance for first rep
+        test_rep = reps_data[0]
+        success, data, status = self.make_request("GET", f"/performance/{test_rep['id']}", token=self.admin_token)
+        
+        if success:
+            required_fields = ["rep_id", "month", "targets", "actuals", "progress", "gaps"]
+            missing_fields = [field for field in required_fields if field not in data]
+            
+            if not missing_fields:
+                targets = data.get("targets", {})
+                actuals = data.get("actuals", {})
+                progress = data.get("progress", {})
+                
+                self.log_result("Performance Detailed", True, f"Performance data for {test_rep['name']} - Revenue: {actuals.get('revenue', 0)}, Progress: {progress.get('revenue', 0)}%")
+                return True
+            else:
+                self.log_result("Performance Detailed", False, f"Missing fields: {missing_fields}")
+                return False
+        else:
+            self.log_result("Performance Detailed", False, f"Status {status}: Failed to fetch performance data")
+            return False
+
+    def test_war_room_enhanced(self):
+        """Test enhanced war room with color indicators"""
+        success, data, status = self.make_request("GET", "/dashboard/war-room-enhanced", token=self.admin_token)
+        
+        if success:
+            required_fields = ["date", "day_of_month", "reps", "totals"]
+            missing_fields = [field for field in required_fields if field not in data]
+            
+            if not missing_fields:
+                reps = data.get("reps", [])
+                totals = data.get("totals", {})
+                
+                # Check if reps have status indicators
+                if reps and len(reps) > 0:
+                    first_rep = reps[0]
+                    if "status" in first_rep:
+                        status_fields = first_rep["status"]
+                        expected_status_fields = ["visits", "pitches", "sprints", "subscriptions"]
+                        has_all_status = all(field in status_fields for field in expected_status_fields)
+                        
+                        if has_all_status:
+                            self.log_result("War Room Enhanced", True, f"Enhanced war room data for {len(reps)} reps with color status indicators")
+                            return True
+                        else:
+                            self.log_result("War Room Enhanced", False, f"Missing status fields in rep data")
+                            return False
+                    else:
+                        self.log_result("War Room Enhanced", False, "No status indicators in rep data")
+                        return False
+                else:
+                    self.log_result("War Room Enhanced", True, "Enhanced war room data (no reps)")
+                    return True
+            else:
+                self.log_result("War Room Enhanced", False, f"Missing fields: {missing_fields}")
+                return False
+        else:
+            self.log_result("War Room Enhanced", False, f"Status {status}: Failed to fetch enhanced war room data")
+            return False
+
+    def test_performance_alerts(self):
+        """Test performance alerts endpoint"""
+        success, data, status = self.make_request("GET", "/performance-alerts", token=self.admin_token)
+        
+        if success and isinstance(data, list):
+            # Check alert structure if alerts exist
+            if len(data) > 0:
+                alert = data[0]
+                required_fields = ["type", "rep_id", "rep_name", "message", "priority"]
+                missing_fields = [field for field in required_fields if field not in alert]
+                
+                if not missing_fields:
+                    self.log_result("Performance Alerts", True, f"Retrieved {len(data)} performance alerts")
+                    return True
+                else:
+                    self.log_result("Performance Alerts", False, f"Missing alert fields: {missing_fields}")
+                    return False
+            else:
+                self.log_result("Performance Alerts", True, "No performance alerts (good performance)")
+                return True
+        else:
+            self.log_result("Performance Alerts", False, f"Status {status}: Failed to fetch performance alerts")
+            return False
+
+    def test_revenue_command(self):
+        """Test revenue command center endpoint"""
+        success, data, status = self.make_request("GET", "/dashboard/revenue-command", token=self.admin_token)
+        
+        if success:
+            required_fields = ["month", "revenue", "deals", "pipeline", "pricing_reference"]
+            missing_fields = [field for field in required_fields if field not in data]
+            
+            if not missing_fields:
+                revenue = data.get("revenue", {})
+                deals = data.get("deals", {})
+                pipeline = data.get("pipeline", {})
+                
+                # Check revenue structure
+                revenue_fields = ["target", "achieved", "progress", "gap"]
+                missing_revenue = [field for field in revenue_fields if field not in revenue]
+                
+                if not missing_revenue:
+                    self.log_result("Revenue Command", True, f"Revenue command data - Target: {revenue['target']}, Achieved: {revenue['achieved']}, Progress: {revenue['progress']}%")
+                    return True
+                else:
+                    self.log_result("Revenue Command", False, f"Missing revenue fields: {missing_revenue}")
+                    return False
+            else:
+                self.log_result("Revenue Command", False, f"Missing fields: {missing_fields}")
+                return False
+        else:
+            self.log_result("Revenue Command", False, f"Status {status}: Failed to fetch revenue command data")
+            return False
+
+    def test_territories(self):
+        """Test territories endpoint"""
+        success, data, status = self.make_request("GET", "/territories", token=self.admin_token)
+        
+        if success and "territories" in data:
+            territories = data["territories"]
+            if isinstance(territories, list) and len(territories) > 0:
+                self.log_result("Territories", True, f"Retrieved {len(territories)} territories: {', '.join(territories[:3])}...")
+                return True
+            else:
+                self.log_result("Territories", False, "No territories found")
+                return False
+        else:
+            self.log_result("Territories", False, f"Status {status}: Failed to fetch territories")
+            return False
+
     def test_role_access_control(self):
         """Test role-based access control"""
-        # Test sales rep accessing war room (should fail)
-        success, data, status = self.make_request("GET", "/dashboard/war-room", token=self.rep_token)
+        # Test sales rep accessing war room enhanced (should fail)
+        success, data, status = self.make_request("GET", "/dashboard/war-room-enhanced", token=self.rep_token)
         
         if not success and status == 403:
-            self.log_result("Role Access Control", True, "Sales rep correctly denied access to war room")
-            return True
+            self.log_result("Role Access Control - War Room Enhanced", True, "Sales rep correctly denied access to enhanced war room")
         elif success:
-            self.log_result("Role Access Control", False, "Sales rep should not have access to war room")
+            self.log_result("Role Access Control - War Room Enhanced", False, "Sales rep should not have access to enhanced war room")
             return False
         else:
-            self.log_result("Role Access Control", False, f"Unexpected status {status} for role check")
+            self.log_result("Role Access Control - War Room Enhanced", False, f"Unexpected status {status} for war room access check")
+            
+        # Test sales rep accessing revenue command (should fail)
+        success, data, status = self.make_request("GET", "/dashboard/revenue-command", token=self.rep_token)
+        
+        if not success and status == 403:
+            self.log_result("Role Access Control - Revenue Command", True, "Sales rep correctly denied access to revenue command")
+        elif success:
+            self.log_result("Role Access Control - Revenue Command", False, "Sales rep should not have access to revenue command")
             return False
+        else:
+            self.log_result("Role Access Control - Revenue Command", False, f"Unexpected status {status} for revenue command access check")
+            
+        # Test sales rep accessing their own performance data (should succeed)
+        success, reps_data, status = self.make_request("GET", "/users/sales-reps", token=self.admin_token)
+        if success and isinstance(reps_data, list) and len(reps_data) > 0:
+            # Find the rep that matches our login credentials
+            test_rep = next((rep for rep in reps_data if rep["email"] == self.rep_creds["email"]), None)
+            if test_rep:
+                success, data, status = self.make_request("GET", f"/performance/{test_rep['id']}", token=self.rep_token)
+                
+                if success:
+                    self.log_result("Role Access Control - Own Performance", True, "Sales rep can access own performance data")
+                else:
+                    self.log_result("Role Access Control - Own Performance", False, f"Sales rep cannot access own performance: {status}")
+                    return False
+            else:
+                self.log_result("Role Access Control - Own Performance", False, "Could not find matching rep for performance test")
+                return False
+        
+        return True
 
     def run_all_tests(self):
         """Run all backend tests"""
@@ -329,6 +562,14 @@ class NyraCRMTester:
         self.test_subscriptions()
         self.test_war_room()
         self.test_alerts()
+        
+        # Sales Target Engine tests (NEW)
+        self.test_targets_crud()
+        self.test_performance_detailed()
+        self.test_war_room_enhanced()
+        self.test_performance_alerts()
+        self.test_revenue_command()
+        self.test_territories()
         
         # Role access control test
         if rep_login_success:

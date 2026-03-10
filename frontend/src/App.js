@@ -17,6 +17,9 @@ import SubscriptionsPage from "./pages/SubscriptionsPage";
 import LeaderboardPage from "./pages/LeaderboardPage";
 import WarRoomPage from "./pages/WarRoomPage";
 import AlertsPage from "./pages/AlertsPage";
+import TargetsPage from "./pages/TargetsPage";
+import MyPerformancePage from "./pages/MyPerformancePage";
+import RevenueCommandPage from "./pages/RevenueCommandPage";
 
 // Layout
 import Layout from "./components/layout/Layout";
@@ -109,6 +112,23 @@ function AppRoutes() {
             </ProtectedRoute>
           }
         />
+        <Route
+          path="/targets"
+          element={
+            <ProtectedRoute allowedRoles={["admin"]}>
+              <TargetsPage />
+            </ProtectedRoute>
+          }
+        />
+        <Route
+          path="/revenue"
+          element={
+            <ProtectedRoute allowedRoles={["admin"]}>
+              <RevenueCommandPage />
+            </ProtectedRoute>
+          }
+        />
+        <Route path="/my-performance" element={<MyPerformancePage />} />
         <Route path="/alerts" element={<AlertsPage />} />
       </Route>
 

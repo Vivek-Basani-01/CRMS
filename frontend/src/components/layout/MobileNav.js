@@ -9,18 +9,28 @@ import {
   Zap,
   Trophy,
   Plus,
+  TrendingUp,
 } from "lucide-react";
 
 export default function MobileNav({ onAddLead }) {
   const { user, isAdmin } = useAuth();
 
-  const navItems = [
-    { to: "/dashboard", icon: LayoutDashboard, label: "Home" },
-    { to: "/leads", icon: Users, label: "Leads" },
-    { to: "/pipeline", icon: Kanban, label: "Pipeline" },
-    { to: "/sprints", icon: Zap, label: "Sprints" },
-    { to: "/leaderboard", icon: Trophy, label: "Rank" },
-  ];
+  // Different nav items based on role
+  const navItems = isAdmin
+    ? [
+        { to: "/dashboard", icon: LayoutDashboard, label: "Home" },
+        { to: "/leads", icon: Users, label: "Leads" },
+        { to: "/pipeline", icon: Kanban, label: "Pipeline" },
+        { to: "/sprints", icon: Zap, label: "Sprints" },
+        { to: "/leaderboard", icon: Trophy, label: "Rank" },
+      ]
+    : [
+        { to: "/dashboard", icon: LayoutDashboard, label: "Home" },
+        { to: "/my-performance", icon: TrendingUp, label: "My Stats" },
+        { to: "/pipeline", icon: Kanban, label: "Pipeline" },
+        { to: "/sprints", icon: Zap, label: "Sprints" },
+        { to: "/leaderboard", icon: Trophy, label: "Rank" },
+      ];
 
   return (
     <nav 

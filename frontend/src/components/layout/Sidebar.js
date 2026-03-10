@@ -15,6 +15,9 @@ import {
   Target,
   ChevronLeft,
   ChevronRight,
+  DollarSign,
+  TrendingUp,
+  Settings,
 } from "lucide-react";
 import { Button } from "../ui/button";
 
@@ -32,6 +35,9 @@ export default function Sidebar({ collapsed, onToggle }) {
   const navItems = [
     { to: "/dashboard", icon: LayoutDashboard, label: "Dashboard", roles: ["admin", "sales_rep", "operations"] },
     { to: "/war-room", icon: Target, label: "War Room", roles: ["admin"] },
+    { to: "/revenue", icon: DollarSign, label: "Revenue Center", roles: ["admin"] },
+    { to: "/targets", icon: Settings, label: "Target Manager", roles: ["admin"] },
+    { to: "/my-performance", icon: TrendingUp, label: "My Performance", roles: ["sales_rep"] },
     { to: "/leads", icon: Users, label: "Leads", roles: ["admin", "sales_rep"] },
     { to: "/pipeline", icon: Kanban, label: "Pipeline", roles: ["admin", "sales_rep"] },
     { to: "/sprints", icon: Zap, label: "Sprints", roles: ["admin", "sales_rep", "operations"] },
