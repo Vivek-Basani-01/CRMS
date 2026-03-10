@@ -3,96 +3,98 @@
 ## Original Problem Statement
 Build a comprehensive CRM system for clinic/healthcare sales teams with:
 - 3 User Roles: Admin (Founder), Sales Rep, Operations
-- Core Modules: Lead Database, Kanban Sales Pipeline, Sprint Tracking (15-day trials), Subscription Management, Performance Tracking, Gamification
-- Admin Command Center Dashboard with metrics
-- Daily War Room Dashboard
-- Mobile-first design for sales reps
+- Core Modules: Lead Database, Kanban Sales Pipeline, Sprint Tracking, Subscription Management
+- Sales Target Engine with monthly targets per rep
+- Subscription tier targets (Micro, Small, Growth, Enterprise)
+- Revenue Command Center
+- Daily War Room Dashboard with color indicators
+- Territory tracking
 
 ## User Choices
 - JWT-based custom authentication
 - MongoDB database
-- Sample data included
+- Sample data with 5 sales reps and targets
 - Browser's native Web Speech API for voice input
-- Light clean theme (design agent decided)
+- Light clean theme
 - User's company logo (blue N with headset)
 
 ## User Personas
-1. **Admin (Founder)**: Full visibility - all leads, pipeline, rep performance, revenue metrics
-2. **Sales Rep**: Field representatives - add leads, track visits, update pipeline, log activities
-3. **Operations**: Manage sprints, clinic onboarding (future)
+1. **Admin (Founder)**: Full visibility, target management, revenue tracking
+2. **Sales Rep**: Field reps - see own performance, targets, gaps
+3. **Operations**: Manage sprints, clinic onboarding
 
-## Core Requirements
-- Lead Database with clinic info, status tracking
-- Visual Kanban pipeline with drag-and-drop
-- 15-day sprint trial management with metrics
-- Subscription management (Micro/Small/Growth/Enterprise)
-- Gamification with points system
-- Automation alerts (sprint ending, renewal, inactive leads)
+## What's Been Implemented (March 10, 2026)
 
-## Architecture
-- **Frontend**: React 19 + Tailwind CSS + Shadcn UI + Recharts
-- **Backend**: FastAPI + Motor (async MongoDB driver)
-- **Database**: MongoDB
-- **Auth**: JWT with bcrypt password hashing
-- **Design**: Plus Jakarta Sans + Inter fonts, Light theme, Lucide icons
+### Phase 1: Core CRM (Completed)
+- [x] Lead Database with CRUD, status tracking
+- [x] Visual Kanban pipeline with drag-and-drop
+- [x] 15-day sprint trial management
+- [x] Subscription management
+- [x] Gamification with points system
+- [x] Leaderboard
 
-## What's Been Implemented (March 8, 2026)
+### Phase 2: Sales Target Engine (Completed)
+- [x] **Sales Target Manager** - Admin can set monthly targets per rep:
+  - Daily visits target
+  - Monthly meetings, pitches, sprints, subscriptions targets
+  - Subscription tier targets (Micro, Small, Growth, Enterprise)
+  - Revenue targets
+- [x] **My Performance Dashboard** (Sales Rep view):
+  - Progress bars for all KPIs
+  - Subscription mix tracking by tier
+  - Target gap analysis ("What you need to close")
+  - Projected MRR
+- [x] **Enhanced War Room** (Admin view):
+  - Color-coded status indicators (green/yellow/red)
+  - Performance alerts for underperforming reps
+  - Territory assignments
+  - Target vs actual comparisons
+- [x] **Revenue Command Center** (Admin view):
+  - Revenue target vs achieved
+  - Deals by tier pie chart
+  - Subscription Pricing Matrix (₹5,500-₹22,000/mo)
+  - Subscription Matrix Tracking
+- [x] **Territory Tracking**:
+  - 12 Hyderabad territories defined
+  - Rep-territory assignments
+  - Lead area tracking
 
-### Backend APIs
-- [x] Auth: Register, Login, JWT authentication
-- [x] Users: List, sales reps endpoint
-- [x] Leads: Full CRUD, status updates, filtering
-- [x] Activities: Log activities with points, timeline
-- [x] Sprints: Create, update, metrics tracking
-- [x] Subscriptions: Create, list with MRR calculation
-- [x] Leaderboard: Points-based ranking
-- [x] Dashboard: Stats, funnel, rep performance
-- [x] War Room: Daily team performance (admin-only)
-- [x] Alerts: Sprint ending, renewal, inactive leads
-- [x] Seed Data: 5 users, 10 leads, activities, sprints, subscriptions
+### Subscription Tier Pricing (from PDF)
+- Micro: ₹5,500/mo (≤300 appointments)
+- Small: ₹9,000/mo (≤600 appointments)
+- Growth: ₹16,500/mo (≤1000 appointments)
+- Enterprise: ₹22,000/mo (≤1500 appointments)
 
-### Frontend Pages
-- [x] Login/Register with demo credentials
-- [x] Dashboard with metrics cards, sales funnel chart, leaderboard
-- [x] Leads list with search, filter, CRUD
-- [x] Lead detail page with activity timeline
-- [x] Lead form with voice-to-text, location tagging
-- [x] Kanban Pipeline with drag-and-drop
-- [x] Sprints management with progress tracking
-- [x] Subscriptions with MRR summary
-- [x] Leaderboard with points guide
-- [x] War Room (admin-only) with team performance table
-- [x] Alerts page with priority indicators
-- [x] Responsive design with sidebar + mobile nav
+### Demo Credentials
+- Admin: admin@nyra.com / admin123
+- Sales Rep: prudhvi@nyra.com / rep123
 
-### Features
-- [x] Role-based access control
-- [x] Gamification points system
-- [x] Voice-to-text notes (Web Speech API)
-- [x] Location tagging (Geolocation API)
-- [x] Real-time data refresh
-- [x] Toast notifications
+### API Endpoints Added
+- POST/GET/PUT/DELETE /api/targets - Target management
+- GET /api/targets/current/{rep_id} - Current month target
+- GET /api/performance/{rep_id} - Detailed performance with progress
+- GET /api/dashboard/war-room-enhanced - Enhanced war room
+- GET /api/performance-alerts - Low activity alerts
+- GET /api/dashboard/revenue-command - Revenue center data
+- GET /api/territories - Territory list
+- PUT /api/users/{id}/territory - Assign territory
 
 ## Backlog
-
-### P0 (Critical)
-- All critical features implemented
 
 ### P1 (High Priority)
 - Doctor WhatsApp integration
 - Call analytics integration
-- Enhanced mobile bottom navigation
-- Push notifications
+- Push notifications for alerts
+- Bulk target import/export
 
 ### P2 (Medium Priority)
 - AI sales assistant
 - Predictive lead scoring
-- Bulk lead import/export
-- Advanced reporting
+- Advanced territory analytics
+- Historical performance trends
 
 ## Next Tasks
 1. WhatsApp integration for doctor communication
-2. Real-time notifications system
-3. Enhanced mobile experience with native-like gestures
-4. Export functionality for leads and reports
-5. Advanced analytics and forecasting
+2. Automated daily report emails
+3. Advanced forecasting based on pipeline
+4. Territory penetration analytics

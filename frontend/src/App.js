@@ -104,30 +104,9 @@ function AppRoutes() {
         <Route path="/sprints" element={<SprintsPage />} />
         <Route path="/subscriptions" element={<SubscriptionsPage />} />
         <Route path="/leaderboard" element={<LeaderboardPage />} />
-        <Route
-          path="/war-room"
-          element={
-            <ProtectedRoute allowedRoles={["admin"]}>
-              <WarRoomPage />
-            </ProtectedRoute>
-          }
-        />
-        <Route
-          path="/targets"
-          element={
-            <ProtectedRoute allowedRoles={["admin"]}>
-              <TargetsPage />
-            </ProtectedRoute>
-          }
-        />
-        <Route
-          path="/revenue"
-          element={
-            <ProtectedRoute allowedRoles={["admin"]}>
-              <RevenueCommandPage />
-            </ProtectedRoute>
-          }
-        />
+        <Route path="/war-room" element={<WarRoomPage />} />
+        <Route path="/targets" element={<TargetsPage />} />
+        <Route path="/revenue" element={<RevenueCommandPage />} />
         <Route path="/my-performance" element={<MyPerformancePage />} />
         <Route path="/alerts" element={<AlertsPage />} />
       </Route>
