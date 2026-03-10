@@ -398,6 +398,106 @@ async def get_sales_reps(user: dict = Depends(get_current_user)):
     users = await db.users.find({"role": "sales_rep"}, {"_id": 0, "password": 0}).to_list(1000)
     return [UserResponse(**u) for u in users]
 
+class AdminUserCreate(BaseModel):
+    name: str
+    email: EmailStr
+    password: str
+    role: str = Field(default="sales_rep", pattern="^(admin|sales_rep|operations)$")
+    territory: Optional[str] = None
+
+class AdminUserUpdate(BaseModel):
+    name: Optional[str] = None
+    territory: Optional[str] = None
+
+class PasswordReset(BaseModel):
+    password: str
+
+@api_router.post("/users/create", response_model=UserResponse)
+async def admin_create_user(user_data: AdminUserCreate, user: dict = Depends(require_role(["admin"]))):
+    """Admin endpoint to create new users"""
+    # Check if email exists
+    existing = await db.users.find_one({"email": user_data.email})
+    if existing:
+        raise HTTPException(status_code=400, detail="Email already registered")
+    
+    if len(user_data.password) < 6:
+        raise HTTPException(status_code=400, detail="Password must be at least 6 characters")
+    
+    user_id = str(uuid.uuid4())
+    now = datetime.now(timezone.utc).isoformat()
+    
+    user_doc = {
+        "id": user_id,
+        "email": user_data.email,
+        "name": user_data.name,
+        "role": user_data.role,
+        "password": hash_password(user_data.password),
+        "points": 0,
+        "territory": user_data.territory,
+        "created_at": now,
+        "updated_at": now
+    }
+    
+    await db.users.insert_one(user_doc)
+    
+    return UserResponse(
+        id=user_id,
+        email=user_data.email,
+        name=user_data.name,
+        role=user_data.role,
+        points=0,
+        created_at=now
+    )
+
+@api_router.put("/users/{user_id}", response_model=UserResponse)
+async def admin_update_user(user_id: str, user_data: AdminUserUpdate, user: dict = Depends(require_role(["admin"]))):
+    """Admin endpoint to update user details"""
+    existing = await db.users.find_one({"id": user_id}, {"_id": 0})
+    if not existing:
+        raise HTTPException(status_code=404, detail="User not found")
+    
+    update_data = {k: v for k, v in user_data.model_dump().items() if v is not None}
+    update_data["updated_at"] = datetime.now(timezone.utc).isoformat()
+    
+    await db.users.update_one({"id": user_id}, {"$set": update_data})
+    
+    updated = await db.users.find_one({"id": user_id}, {"_id": 0, "password": 0})
+    return UserResponse(**updated)
+
+@api_router.post("/users/{user_id}/reset-password")
+async def admin_reset_password(user_id: str, password_data: PasswordReset, user: dict = Depends(require_role(["admin"]))):
+    """Admin endpoint to reset user password"""
+    existing = await db.users.find_one({"id": user_id})
+    if not existing:
+        raise HTTPException(status_code=404, detail="User not found")
+    
+    if len(password_data.password) < 6:
+        raise HTTPException(status_code=400, detail="Password must be at least 6 characters")
+    
+    await db.users.update_one(
+        {"id": user_id},
+        {"$set": {
+            "password": hash_password(password_data.password),
+            "updated_at": datetime.now(timezone.utc).isoformat()
+        }}
+    )
+    
+    return {"message": "Password reset successfully"}
+
+@api_router.delete("/users/{user_id}")
+async def admin_delete_user(user_id: str, user: dict = Depends(require_role(["admin"]))):
+    """Admin endpoint to delete a user"""
+    if user_id == user["id"]:
+        raise HTTPException(status_code=400, detail="You cannot delete yourself")
+    
+    existing = await db.users.find_one({"id": user_id})
+    if not existing:
+        raise HTTPException(status_code=404, detail="User not found")
+    
+    await db.users.delete_one({"id": user_id})
+    
+    return {"message": "User deleted successfully"}
+
 # ==================== LEAD ROUTES ====================
 
 @api_router.post("/leads", response_model=LeadResponse)

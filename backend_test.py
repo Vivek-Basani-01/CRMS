@@ -11,7 +11,7 @@ from datetime import datetime, timezone
 from typing import Optional, Dict, Any
 
 class NyraCRMTester:
-    def __init__(self, base_url: str = "https://clinic-pipeline.preview.emergentagent.com"):
+    def __init__(self, base_url: str = "https://sales-command-hub-2.preview.emergentagent.com"):
         self.base_url = base_url.rstrip('/')
         self.admin_token = None
         self.rep_token = None

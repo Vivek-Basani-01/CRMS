@@ -28,7 +28,17 @@ export default function LoginPage() {
         body: JSON.stringify({ email, password }),
       });
 
-      const data = await response.json();
+      // Clone the response before reading the body to prevent "body stream already read" error
+      const responseClone = response.clone();
+      
+      let data;
+      try {
+        data = await response.json();
+      } catch (parseError) {
+        // If JSON parsing fails, try to get text from the clone
+        const text = await responseClone.text();
+        throw new Error(text || "Failed to parse server response");
+      }
 
       if (!response.ok) {
         throw new Error(data.detail || "Login failed");
@@ -38,7 +48,7 @@ export default function LoginPage() {
       toast.success(`Welcome back, ${data.user.name}!`);
       navigate("/dashboard");
     } catch (error) {
-      toast.error(error.message);
+      toast.error(error.message || "Login failed. Please check your credentials.");
     } finally {
       setLoading(false);
     }
@@ -139,7 +149,7 @@ export default function LoginPage() {
               <p className="text-xs text-slate-500 mb-2 font-medium">Demo Credentials:</p>
               <div className="text-xs text-slate-600 space-y-1">
                 <p><span className="font-medium">Admin:</span> admin@nyra.com / admin123</p>
-                <p><span className="font-medium">Sales Rep:</span> rep1@nyra.com / rep123</p>
+                <p><span className="font-medium">Sales Rep:</span> prudhvi@nyra.com / rep123</p>
               </div>
             </div>
           </CardContent>

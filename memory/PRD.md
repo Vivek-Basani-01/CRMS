@@ -65,9 +65,21 @@ Build a comprehensive CRM system for clinic/healthcare sales teams with:
 - Growth: ₹16,500/mo (≤1000 appointments)
 - Enterprise: ₹22,000/mo (≤1500 appointments)
 
+### Phase 3: User Management (Completed - March 10, 2026)
+- [x] **User Management Page** - Admin can create/edit/delete users
+- [x] User creation form with name, email, password, role, territory
+- [x] Password reset functionality
+- [x] Territory assignment
+- [x] Role-based badges (Admin, Sales Rep, Operations)
+
+### Bug Fixes (March 10, 2026)
+- [x] Fixed login demo credentials (was showing non-existent rep1@nyra.com)
+- [x] Fixed "body stream already read" error in login error handling
+- [x] User Management Select component now properly handles empty/unselected state
+
 ### Demo Credentials
 - Admin: admin@nyra.com / admin123
-- Sales Rep: prudhvi@nyra.com / rep123
+- Sales Reps: prudhvi@nyra.com, prem@nyra.com, bharat@nyra.com, ram@nyra.com, joshi@nyra.com (all use password: rep123)
 
 ### API Endpoints Added
 - POST/GET/PUT/DELETE /api/targets - Target management
@@ -94,7 +106,11 @@ Build a comprehensive CRM system for clinic/healthcare sales teams with:
 - Historical performance trends
 
 ## Next Tasks
-1. WhatsApp integration for doctor communication
-2. Automated daily report emails
-3. Advanced forecasting based on pipeline
-4. Territory penetration analytics
+1. Voice-to-text notes using browser's Web Speech API (from initial requirements)
+2. WhatsApp integration for doctor communication
+3. Automated daily report emails
+4. Advanced forecasting based on pipeline
+5. Territory penetration analytics
+
+## Earlier User Requirements Not Yet Implemented
+- Voice-to-text for notes using Web Speech API

@@ -18,6 +18,7 @@ import {
   DollarSign,
   TrendingUp,
   Settings,
+  UserPlus,
 } from "lucide-react";
 import { Button } from "../ui/button";
 
@@ -37,6 +38,7 @@ export default function Sidebar({ collapsed, onToggle }) {
     { to: "/war-room", icon: Target, label: "War Room", roles: ["admin"] },
     { to: "/revenue", icon: DollarSign, label: "Revenue Center", roles: ["admin"] },
     { to: "/targets", icon: Settings, label: "Target Manager", roles: ["admin"] },
+    { to: "/users", icon: UserPlus, label: "User Management", roles: ["admin"] },
     { to: "/my-performance", icon: TrendingUp, label: "My Performance", roles: ["sales_rep"] },
     { to: "/leads", icon: Users, label: "Leads", roles: ["admin", "sales_rep"] },
     { to: "/pipeline", icon: Kanban, label: "Pipeline", roles: ["admin", "sales_rep"] },

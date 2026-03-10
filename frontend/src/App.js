@@ -20,6 +20,7 @@ import AlertsPage from "./pages/AlertsPage";
 import TargetsPage from "./pages/TargetsPage";
 import MyPerformancePage from "./pages/MyPerformancePage";
 import RevenueCommandPage from "./pages/RevenueCommandPage";
+import UserManagementPage from "./pages/UserManagementPage";
 
 // Layout
 import Layout from "./components/layout/Layout";
@@ -107,6 +108,7 @@ function AppRoutes() {
         <Route path="/war-room" element={<WarRoomPage />} />
         <Route path="/targets" element={<TargetsPage />} />
         <Route path="/revenue" element={<RevenueCommandPage />} />
+        <Route path="/users" element={<UserManagementPage />} />
         <Route path="/my-performance" element={<MyPerformancePage />} />
         <Route path="/alerts" element={<AlertsPage />} />
       </Route>
