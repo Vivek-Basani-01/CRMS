@@ -146,10 +146,10 @@ export default function LoginPage() {
             </div>
 
             <div className="mt-6 p-4 bg-slate-50 rounded-lg">
-              <p className="text-xs text-slate-500 mb-2 font-medium">Demo Credentials:</p>
+              <p className="text-xs text-slate-500 mb-2 font-medium">Admin Credentials:</p>
               <div className="text-xs text-slate-600 space-y-1">
-                <p><span className="font-medium">Admin:</span> admin@nyra.com / admin123</p>
-                <p><span className="font-medium">Sales Rep:</span> prudhvi@nyra.com / rep123</p>
+                <p><span className="font-medium">Email:</span> admin@nyra.com</p>
+                <p><span className="font-medium">Password:</span> admin123</p>
               </div>
             </div>
           </CardContent>
